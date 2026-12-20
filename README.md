@@ -9,8 +9,6 @@ A paper-trading research lab for **Indian equity intraday sessions** that replay
 
 </div>
 
-> Educational research software. Nothing here is investment advice. FrictionLab measures robustness after frictions; it never recommends trades.
-
 ---
 
 ## Why
