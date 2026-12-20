@@ -4,5 +4,6 @@ import { viteSingleFile } from 'vite-plugin-singlefile';
 export default defineConfig({
   base: './',
   plugins: [react(), viteSingleFile()],
+  preview: { allowedHosts: ['frictionlab.onrender.com'] },
   test: { environment: 'node', globals: true },
 });
