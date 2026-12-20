@@ -1,16 +1,171 @@
+<div align="center">
+
 # FrictionLab
 
-**Find out why a trading idea fails before it costs you money.**
+### Find out why a trading idea fails — *before* it costs you money.
 
-FrictionLab is a paper-trading research lab for Indian equity intraday sessions. It replays market sessions, executes virtual orders against a transparent order-book and cost model, and compares rule-based and machine-learning strategies on identical, unseen sessions. It measures how robust a strategy is _after_ frictions. It does not recommend trades.
+A paper-trading research lab for **Indian equity intraday sessions** that replays the market, applies every real-world friction, and shows exactly where your paper profit went.
 
-> Educational research software. Nothing here is investment advice.
+![TypeScript](https://img.shields.io/badge/TypeScript-5-3178C6?logo=typescript&logoColor=white)
+![React](https://img.shields.io/badge/React-18-61DAFB?logo=react&logoColor=black)
+![Vite](https://img.shields.io/badge/Vite-5-646CFF?logo=vite&logoColor=white)
+![Tests](https://img.shields.io/badge/tests-49%20passing-2EA44F)
+![Build](https://img.shields.io/badge/build-single%20file-F59E0B)
+![Privacy](https://img.shields.io/badge/data-never%20leaves%20your%20browser-0EA5E9)
+
+[Quick start](#quick-start) · [How it works](#how-it-works) · [Architecture](#architecture) · [Real data](#importing-real-data) · [Limitations](#limitations)
+
+</div>
+
+> Educational research software. Nothing here is investment advice. FrictionLab measures robustness after frictions; it never recommends trades.
+
+---
 
 ## Why
 
-Conventional paper trading fills every order instantly, at the last price, for free. Almost any strategy looks profitable under those rules. FrictionLab applies the frictions a real account faces (spread, slippage, order delay, thin books, partial fills, brokerage, STT, exchange and SEBI charges, stamp duty, GST and broker auto square-off) and shows exactly where each rupee of paper profit went.
+Conventional paper trading fills every order instantly, at the last price, for free. Almost any strategy looks profitable under those rules.
+
+FrictionLab applies the frictions a real account faces and shows **the rift** between the two worlds:
+
+| Friction | Modelled as |
+|---|---|
+| Order delay | Orders reach the book 1–2 minutes after the decision |
+| Bid-ask spread | Regime-dependent (fictional) or Roll-estimated (real data) |
+| Thin books | Five-level book; market orders walk it, with partial fills and cancels |
+| Slippage | Extra basis points on top of the book-walk price |
+| Indian costs | Brokerage, STT, exchange, SEBI, stamp duty, GST |
+| Broker auto square-off | ₹50 + GST per order at 15:20 |
+
+---
+
+## How it works
+
+```mermaid
+flowchart LR
+    A([Market session<br/>fictional or imported]) --> B[Strategy<br/>point-in-time view]
+    B -->|signal| C[Order<br/>market or limit]
+    C --> D[Delay]
+    D --> E[Walk the<br/>order book]
+    E --> F[Spread, slippage<br/>and Indian fees]
+    F --> G[(Cash ledger)]
+    G --> H{{Waterfall<br/>paper vs reality}}
+    G --> I[Ledger hash<br/>and receipt]
+    B -. reads the future .-> X[[Look-ahead tripwire<br/>strategy halted]]
+
+    classDef good fill:#e8f5e9,stroke:#2e7d32,color:#1b5e20;
+    classDef warn fill:#ffebee,stroke:#c62828,color:#b71c1c;
+    classDef core fill:#e3f2fd,stroke:#1565c0,color:#0d47a1;
+    class A,B,C,D,E,F core;
+    class G,H,I good;
+    class X warn;
+```
+
+### The three questions every run answers
+
+1. **What did the idea make on paper?** (Fantasy mode: no delay, no spread, no fees)
+2. **What did it keep in reality?** (Realistic or Stress mode)
+3. **Where did the difference go?** (the waterfall: delay, spread, depth and slippage, brokerage, STT/exchange/SEBI/stamp, GST, missed fills)
+
+---
+
+## Architecture
+
+The engine is UI-free and deterministic. The same inputs always produce the same ledger hash.
+
+```mermaid
+flowchart TB
+    UI["<b>React UI</b> (src/)<br/>Dashboard · Lab · Data · Strategy Studio<br/>Experiments · Evidence · Settings"]:::ui
+    ST[("<b>store.tsx</b><br/>state and localStorage")]:::state
+    API["<b>engine/api.ts</b><br/>typed facade"]:::api
+    EN["<b>engine.ts</b><br/>data generation · models · strategies<br/>order simulation · costs · waterfall"]:::eng
+    RL["<b>real.ts</b><br/>parse · clean · Roll spread<br/>build sessions"]:::eng
+    CLI["<b>scripts/batch.ts</b><br/>headless runner"]:::cli
+    FILE[/"Minute-bar CSV"/]:::io
+
+    UI <--> ST
+    ST --> API
+    API --> EN
+    API --> RL
+    FILE --> RL
+    FILE --> CLI
+    CLI --> EN
+    CLI --> RL
+
+    classDef ui fill:#ede7f6,stroke:#5e35b1,color:#311b92;
+    classDef state fill:#fff8e1,stroke:#f9a825,color:#6d4c00;
+    classDef api fill:#e0f7fa,stroke:#00838f,color:#004d40;
+    classDef eng fill:#e3f2fd,stroke:#1565c0,color:#0d47a1;
+    classDef cli fill:#f3e5f5,stroke:#8e24aa,color:#4a148c;
+    classDef io fill:#eceff1,stroke:#455a64,color:#263238;
+```
+
+| Layer | Responsibility |
+|---|---|
+| `src/engine/engine.ts` | Synthetic sessions, feature extraction, logistic / tree / gradient-boosted models, strategies, order and book simulation, costs, waterfall |
+| `src/engine/real.ts` | Minute-bar parser, cleaner, session builder, Roll (1984) spread estimator |
+| `src/engine/api.ts` | Typed facade, parameter sweep, multi-instrument arena |
+| `src/store.tsx` | Application state, persistence, experiments, workspace backup |
+| `scripts/batch.ts` | The same engine in a terminal, no browser |
+
+---
+
+## Inside a simulated session
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant S as Strategy
+    participant V as Point-in-time view
+    participant O as Order manager
+    participant B as Order book
+    participant L as Ledger
+
+    loop every minute t = 0 … 374
+        S->>V: read prices, spread, volume up to t
+        alt strategy reads t+k
+            V-->>S: tripwire: block and halt
+        else normal
+            S->>O: signal (buy or sell, qty)
+        end
+        O->>O: wait for delay, time out after 10 min
+        O->>B: walk levels (limit never fills worse)
+        B-->>O: fill n @ price (maybe partial)
+        O->>L: trade line + fee line
+        L->>L: equity, drawdown, reconcile to net P&L
+    end
+    Note over S,L: 15:00 no new entries · 15:10 flatten · 15:20 broker square-off · 15:30 close at touch
+```
+
+### Order lifecycle
+
+```mermaid
+stateDiagram-v2
+    [*] --> OPEN: strategy signal
+    OPEN --> PARTIAL: some quantity filled
+    OPEN --> FILLED: fully filled
+    PARTIAL --> FILLED: remainder filled
+    OPEN --> CANCELLED: timed out / square-off
+    PARTIAL --> PARTIAL_CANCELLED: timed out with fills
+    OPEN --> REJECTED: not enough cash
+    FILLED --> [*]
+    CANCELLED --> [*]
+    PARTIAL_CANCELLED --> [*]
+    REJECTED --> [*]
+```
+
+### The trading day
+
+```mermaid
+flowchart LR
+    A["09:15<br/>Market open"] --> B["15:00<br/>No new entries"] --> C["15:10<br/>Strategies flatten"] --> D["15:20<br/>Broker square-off<br/>Rs 50 + GST per order"] --> E["15:30<br/>Close<br/>leftovers at the touch"]
+    classDef t fill:#e3f2fd,stroke:#1565c0,color:#0d47a1;
+    class A,B,C,D,E t;
+```
+
+---
 
 ## Quick start
+
 
 ```bash
 npm install
@@ -55,7 +210,7 @@ Requires Node.js 18 or newer. The production build is one self-contained `dist/i
 
 ## Data modes
 
-|                    | Fictional sessions                                                                                                 | Your real data                                                       |
+| | Fictional sessions                                                                                                 | Your real data                                                       |
 | ------------------ | ------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------- |
 | Source             | Four built-in fictional equities (large-cap, mid-cap, volatile small-cap, high-price deep-book), six sessions each | Minute bars you import                                               |
 | Prices and volumes | Synthetic                                                                                                          | **Real**                                                             |
@@ -69,6 +224,25 @@ Free minute data has no quotes or depth, so those two inputs are always estimate
 The first row must be a header. Required columns: a `date` or `datetime` column and a `close` column. Optional: `symbol`, `time`, `open`, `high`, `low`, `volume`. Recognised timestamp formats include ISO 8601 (with or without offset), epoch seconds or milliseconds, `YYYYMMDD`, `DD-MM-YYYY` and `DD/MM/YYYY`, with a separate `time` column if needed.
 
 A session is kept only if at least 70% of the 375 market minutes (09:15–15:30 IST) are present, and at least four sessions are needed per instrument. Sessions are split chronologically into train (default 60%) and unseen.
+
+```mermaid
+flowchart LR
+    F[/"CSV · TSV · pasted text"/] --> P["Parse<br/>delimiter, columns,<br/>timestamp formats"]
+    P --> C["Clean<br/>merge duplicates · drop bad rows<br/>detect bar start or end<br/>forward-fill quiet minutes"]
+    C --> K{"≥ 70% of 375<br/>minutes present?"}
+    K -- no --> X["Drop session<br/>and report why"]
+    K -- yes --> S["Sessions<br/>real prices and volumes"]
+    S --> M["Model<br/>spread: Roll 1984 or yours<br/>depth: share of real volume"]
+    M --> T["Chronological split<br/>train 60% · unseen 40%"]
+    T --> L(["Lab · Arena · Experiments"])
+
+    classDef real fill:#e8f5e9,stroke:#2e7d32,color:#1b5e20;
+    classDef mod fill:#fff8e1,stroke:#f9a825,color:#6d4c00;
+    classDef bad fill:#ffebee,stroke:#c62828,color:#b71c1c;
+    class P,C,S real;
+    class M mod;
+    class X bad;
+```
 
 ```bash
 npm run batch -- bars.csv --tz IST --qty 400 --dir both --json results.json
