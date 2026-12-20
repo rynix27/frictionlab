@@ -1,0 +1,10 @@
+{
+  "name": "FrictionLab",
+  "short_name": "FrictionLab",
+  "description": "Paper-trading research lab for Indian equity intraday sessions.",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#14213d",
+  "theme_color": "#14213d",
+  "icons": [{ "src": "favicon.svg", "sizes": "any", "type": "image/svg+xml" }]
+}
