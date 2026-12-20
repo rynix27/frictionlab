@@ -2,16 +2,8 @@
 
 # FrictionLab
 
-### Find out why a trading idea fails — *before* it costs you money.
-
 A paper-trading research lab for **Indian equity intraday sessions** that replays the market, applies every real-world friction, and shows exactly where your paper profit went.
 
-![TypeScript](https://img.shields.io/badge/TypeScript-5-3178C6?logo=typescript&logoColor=white)
-![React](https://img.shields.io/badge/React-18-61DAFB?logo=react&logoColor=black)
-![Vite](https://img.shields.io/badge/Vite-5-646CFF?logo=vite&logoColor=white)
-![Tests](https://img.shields.io/badge/tests-49%20passing-2EA44F)
-![Build](https://img.shields.io/badge/build-single%20file-F59E0B)
-![Privacy](https://img.shields.io/badge/data-never%20leaves%20your%20browser-0EA5E9)
 
 [Quick start](#quick-start) · [How it works](#how-it-works) · [Architecture](#architecture) · [Real data](#importing-real-data) · [Limitations](#limitations)
 
